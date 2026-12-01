@@ -12,7 +12,8 @@ export function ClienteModal({ open, onClose, cliente, onSaved }) {
   const [salvando, setSalvando] = useState(false)
 
   useEffect(() => {
-    if (open) setForm(cliente ? { ...vazio, ...cliente } : vazio)
+    // usa só os campos do cadastro (a lista traz também as obras do cliente, que não são uma coluna)
+    if (open) setForm(cliente ? Object.fromEntries(Object.keys(vazio).map((k) => [k, cliente[k] ?? ''])) : vazio)
   }, [open, cliente])
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
@@ -21,7 +22,8 @@ export function ClienteModal({ open, onClose, cliente, onSaved }) {
     e.preventDefault()
     setSalvando(true)
     try {
-      const { id, created_at, ...dados } = form
+      const dados = { ...form }
+      const id = cliente?.id
       const q = id
         ? supabase.from('clientes').update(dados).eq('id', id).select().single()
         : supabase.from('clientes').insert(dados).select().single()
