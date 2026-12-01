@@ -18,8 +18,9 @@ async function carregarLogo() {
  * @param {object} obra      registro da obra (com clientes.nome)
  * @param {array}  linhas    lançamentos já filtrados
  * @param {string} descFiltros  texto descrevendo os filtros usados
+ * @param {array}  todos     todos os lançamentos da obra (para contrato x custo x lucro)
  */
-export async function gerarExtratoPDF(obra, linhas, descFiltros) {
+export async function gerarExtratoPDF(obra, linhas, descFiltros, todos = linhas) {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   const W = doc.internal.pageSize.getWidth()
   const logo = await carregarLogo()
@@ -51,35 +52,62 @@ export async function gerarExtratoPDF(obra, linhas, descFiltros) {
   ].filter(Boolean)
   info.forEach((t, i) => doc.text(t, 14, 39 + i * 5))
 
-  // Resumo
-  const soma = (fn) => linhas.filter(fn).reduce((s, l) => s + Number(l.valor), 0)
-  const entradas = soma((l) => l.tipo === 'entrada' && l.status === 'pago')
-  const saidas = soma((l) => l.tipo === 'saida' && l.status === 'pago')
-  const aReceber = soma((l) => l.tipo === 'entrada' && l.status === 'pendente')
-  const aPagar = soma((l) => l.tipo === 'saida' && l.status === 'pendente')
-
-  const y0 = 39 + info.length * 5 + 3
-  const boxes = [
-    ['Entradas pagas', money(entradas), [21, 128, 61]],
-    ['Saídas pagas', money(saidas), [220, 38, 38]],
-    ['Saldo', money(entradas - saidas), [17, 17, 17]],
-    ['A receber / A pagar', `${money(aReceber)} / ${money(aPagar)}`, [161, 98, 7]],
-  ]
-  const bw = (W - 28 - 9) / 4
-  boxes.forEach(([label, val, cor], i) => {
-    const x = 14 + i * (bw + 3)
-    doc.setDrawColor(225)
-    doc.setFillColor(248, 248, 248)
-    doc.roundedRect(x, y0, bw, 16, 2, 2, 'FD')
-    doc.setFontSize(7)
-    doc.setTextColor(120)
-    doc.text(label.toUpperCase(), x + 3, y0 + 5.5)
-    doc.setFontSize(i === 3 ? 8 : 10.5)
+  // Caixas de resumo
+  const caixas = (y, itens) => {
+    const bw = (W - 28 - 3 * (itens.length - 1)) / itens.length
+    itens.forEach(([label, val, cor, pequeno], i) => {
+      const x = 14 + i * (bw + 3)
+      doc.setDrawColor(225)
+      doc.setFillColor(248, 248, 248)
+      doc.roundedRect(x, y, bw, 16, 2, 2, 'FD')
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(7)
+      doc.setTextColor(120)
+      doc.text(label.toUpperCase(), x + 3, y + 5.5)
+      doc.setFontSize(pequeno ? 8 : 10.5)
+      doc.setFont('helvetica', 'bold')
+      doc.setTextColor(...cor)
+      doc.text(val, x + 3, y + 12)
+      doc.setFont('helvetica', 'normal')
+    })
+  }
+  const titulo = (y, t) => {
     doc.setFont('helvetica', 'bold')
-    doc.setTextColor(...cor)
-    doc.text(val, x + 3, y0 + 12)
+    doc.setFontSize(8)
+    doc.setTextColor(60)
+    doc.text(t.toUpperCase(), 14, y)
     doc.setFont('helvetica', 'normal')
-  })
+  }
+  const somar = (lista, fn) => lista.filter(fn).reduce((s, l) => s + Number(l.valor), 0)
+  const VERDE = [21, 128, 61], VERMELHO = [220, 38, 38], PRETO = [17, 17, 17], AMBAR = [161, 98, 7]
+
+  let y = 39 + info.length * 5 + 4
+
+  // 1) Resumo da obra inteira (não muda com os filtros)
+  const contrato = Number(obra.valor_contrato) || 0
+  const custoTotal = somar(todos, (l) => l.tipo === 'saida')
+  const lucro = contrato - custoTotal
+  titulo(y, 'Resumo da obra (todos os lançamentos)')
+  caixas(y + 2, [
+    ['Valor original do contrato', contrato ? money(contrato) : 'Não informado', PRETO],
+    ['Custo total (pago + a pagar)', money(custoTotal), VERMELHO],
+    ['Lucro previsto', contrato ? money(lucro) : '—', lucro < 0 ? VERMELHO : VERDE],
+  ])
+  y += 24
+
+  // 2) Resumo dos lançamentos listados (respeita os filtros)
+  const entradas = somar(linhas, (l) => l.tipo === 'entrada' && l.status === 'pago')
+  const saidas = somar(linhas, (l) => l.tipo === 'saida' && l.status === 'pago')
+  const aReceber = somar(linhas, (l) => l.tipo === 'entrada' && l.status === 'pendente')
+  const aPagar = somar(linhas, (l) => l.tipo === 'saida' && l.status === 'pendente')
+  titulo(y, 'Lançamentos deste extrato')
+  caixas(y + 2, [
+    ['Entradas pagas', money(entradas), VERDE],
+    ['Saídas pagas', money(saidas), VERMELHO],
+    ['Saldo', money(entradas - saidas), PRETO],
+    ['A receber / A pagar', `${money(aReceber)} / ${money(aPagar)}`, AMBAR, true],
+  ])
+  const y0 = y + 2
 
   // Tabela
   autoTable(doc, {
@@ -95,7 +123,7 @@ export async function gerarExtratoPDF(obra, linhas, descFiltros) {
       l.tipo === 'entrada' ? money(l.valor) : '',
       l.tipo === 'saida' ? money(l.valor) : '',
     ]),
-    foot: [['', 'TOTAL', '', '', money(soma((l) => l.tipo === 'entrada')), money(soma((l) => l.tipo === 'saida'))]],
+    foot: [['', 'TOTAL', '', '', money(somar(linhas, (l) => l.tipo === 'entrada')), money(somar(linhas, (l) => l.tipo === 'saida'))]],
     styles: { fontSize: 8, cellPadding: 2, textColor: 30 },
     headStyles: { fillColor: [17, 17, 17], textColor: [255, 242, 18], fontStyle: 'bold' },
     footStyles: { fillColor: [240, 240, 240], textColor: 20, fontStyle: 'bold' },

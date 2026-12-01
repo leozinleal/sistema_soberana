@@ -43,6 +43,11 @@ export default function ExtratoTab({ obra, lancamentos, equipe }) {
   const entradas = soma((l) => l.tipo === 'entrada' && l.status === 'pago')
   const saidas = soma((l) => l.tipo === 'saida' && l.status === 'pago')
 
+  // Resumo da obra inteira (não depende dos filtros)
+  const contrato = Number(obra.valor_contrato) || 0
+  const custoTotal = lancamentos.filter((l) => l.tipo === 'saida').reduce((s, l) => s + Number(l.valor), 0)
+  const lucroPrevisto = contrato - custoTotal
+
   const descFiltros = () => {
     const p = []
     if (f.de || f.ate) p.push(`período ${f.de ? date(f.de) : 'início'} a ${f.ate ? date(f.ate) : 'hoje'}`)
@@ -59,7 +64,7 @@ export default function ExtratoTab({ obra, lancamentos, equipe }) {
     setGerando(true)
     try {
       const { gerarExtratoPDF } = await import('../../lib/pdf') // carrega só quando precisa
-      await gerarExtratoPDF(obra, linhas, descFiltros())
+      await gerarExtratoPDF(obra, linhas, descFiltros(), lancamentos)
     } catch (err) {
       toast('Erro ao gerar PDF: ' + err.message, 'erro')
     } finally {
@@ -121,6 +126,19 @@ export default function ExtratoTab({ obra, lancamentos, equipe }) {
         </div>
       </div>
 
+      <p className="mb-2 text-xs font-bold uppercase tracking-wide text-zinc-500">Resumo da obra (todos os lançamentos)</p>
+      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-3">
+        <StatCard label="Valor original do contrato" value={contrato ? money(contrato) : 'Não informado'} />
+        <StatCard label="Custo total" value={money(custoTotal)} hint="Pago + a pagar" tone="red" />
+        <StatCard
+          label="Lucro previsto"
+          value={contrato ? money(lucroPrevisto) : '—'}
+          hint={contrato ? 'Contrato − custo total' : 'Informe o valor do contrato na obra'}
+          tone={lucroPrevisto < 0 ? 'red' : 'green'}
+        />
+      </div>
+
+      <p className="mb-2 text-xs font-bold uppercase tracking-wide text-zinc-500">Lançamentos filtrados</p>
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Lançamentos" value={linhas.length} />
         <StatCard label="Entradas pagas" value={money(entradas)} tone="green" />
