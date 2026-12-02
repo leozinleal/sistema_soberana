@@ -6,6 +6,7 @@ import { gastosPorCategoria, porMes } from '../../lib/chart'
 import { StatCard } from '../../components/ui'
 import { GraficoCategorias, GraficoMensal } from '../../components/Graficos'
 import LancamentoLista from '../../components/LancamentoLista'
+import { resumoEmpreitadas } from '../../lib/empreitada'
 
 export default function ResumoTab({ obra, lancamentos, notas, equipe }) {
   const soma = (fn) => lancamentos.filter(fn).reduce((s, l) => s + Number(l.valor), 0)
@@ -16,7 +17,8 @@ export default function ResumoTab({ obra, lancamentos, notas, equipe }) {
   const maoDeObra = soma((l) => l.categoria === 'mao_de_obra' && l.status === 'pago')
   const contrato = Number(obra.valor_contrato) || 0
   const orcamento = Number(obra.orcamento_previsto) || 0
-  const custoTotal = gasto + aPagar
+  const faltaEmpreitadas = resumoEmpreitadas(equipe, lancamentos).saldoTotal
+  const custoTotal = gasto + aPagar + faltaEmpreitadas
   const lucroPrevisto = contrato - custoTotal
   const pctOrc = orcamento ? (custoTotal / orcamento) * 100 : 0
 
@@ -30,7 +32,7 @@ export default function ResumoTab({ obra, lancamentos, notas, equipe }) {
       {/* Números principais */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Saldo da obra" value={money(recebido - gasto)} hint="Recebido − gasto (já pagos)" tone={recebido - gasto < 0 ? 'red' : 'default'} />
-        <StatCard label="Lucro previsto" value={contrato ? money(lucroPrevisto) : '—'} hint={contrato ? 'Contrato − todos os custos' : 'Informe o valor do contrato'} tone={lucroPrevisto < 0 ? 'red' : 'green'} />
+        <StatCard label="Lucro previsto" value={contrato ? money(lucroPrevisto) : '—'} hint={contrato ? (faltaEmpreitadas ? `Já conta ${money(faltaEmpreitadas)} que falta das empreitadas` : 'Contrato − todos os custos') : 'Informe o valor do contrato'} tone={lucroPrevisto < 0 ? 'red' : 'green'} />
         <StatCard label="Total gasto" value={money(gasto)} hint={`${money(maoDeObra)} em mão de obra`} tone="red" />
         <StatCard label="Recebido" value={money(recebido)} hint={contrato ? `de ${money(contrato)} do contrato` : undefined} tone="green" />
         <StatCard label="A pagar" value={money(aPagar)} tone="amber" />
