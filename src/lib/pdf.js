@@ -18,7 +18,8 @@ async function carregarLogo() {
  * @param {object} obra      registro da obra (com clientes.nome)
  * @param {array}  linhas    lançamentos já filtrados
  * @param {string} descFiltros  texto descrevendo os filtros usados
- * @param {object} resumoObra { contrato, custoTotal, faltaEmpreitadas } da obra inteira
+ * @param {object} resumoObra { contrato, custoTotal, faltaEmpreitadas, empreitada } — empreitada só
+ *                            quando o extrato está filtrado por um funcionário com valor combinado
  */
 export async function gerarExtratoPDF(obra, linhas, descFiltros, resumoObra) {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
@@ -108,6 +109,19 @@ export async function gerarExtratoPDF(obra, linhas, descFiltros, resumoObra) {
     ['Saldo', money(entradas - saidas), PRETO],
     ['A receber / A pagar', `${money(aReceber)} / ${money(aPagar)}`, AMBAR, true],
   ])
+
+  // 3) Empreitada do funcionário filtrado (se tiver valor combinado)
+  const emp = resumoObra?.empreitada
+  if (emp) {
+    y += 24
+    titulo(y, `Empreitada combinada — ${emp.nome}`)
+    caixas(y + 2, [
+      ['Valor combinado', money(emp.combinado), PRETO],
+      ['Já pago', money(emp.pago), VERMELHO],
+      ['Lançado a pagar', money(emp.pendente), AMBAR],
+      ['Falta (ainda não lançado)', money(emp.saldo), AMBAR],
+    ])
+  }
   const y0 = y + 2
 
   // Tabela
