@@ -18,9 +18,10 @@ async function carregarLogo() {
  * @param {object} obra      registro da obra (com clientes.nome)
  * @param {array}  linhas    lançamentos já filtrados
  * @param {string} descFiltros  texto descrevendo os filtros usados
- * @param {array}  todos     todos os lançamentos da obra (para contrato x custo x lucro)
+ * @param {object} resumoObra { contrato, custoTotal, faltaEmpreitadas, empreitada } — empreitada só
+ *                            quando o extrato está filtrado por um funcionário com valor combinado
  */
-export async function gerarExtratoPDF(obra, linhas, descFiltros, todos = linhas) {
+export async function gerarExtratoPDF(obra, linhas, descFiltros, resumoObra) {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   const W = doc.internal.pageSize.getWidth()
   const logo = await carregarLogo()
@@ -84,13 +85,14 @@ export async function gerarExtratoPDF(obra, linhas, descFiltros, todos = linhas)
   let y = 39 + info.length * 5 + 4
 
   // 1) Resumo da obra inteira (não muda com os filtros)
-  const contrato = Number(obra.valor_contrato) || 0
-  const custoTotal = somar(todos, (l) => l.tipo === 'saida')
+  const contrato = resumoObra?.contrato ?? (Number(obra.valor_contrato) || 0)
+  const custoTotal = resumoObra?.custoTotal ?? somar(linhas, (l) => l.tipo === 'saida')
+  const faltaEmp = resumoObra?.faltaEmpreitadas ?? 0
   const lucro = contrato - custoTotal
   titulo(y, 'Resumo da obra (todos os lançamentos)')
   caixas(y + 2, [
     ['Valor original do contrato', contrato ? money(contrato) : 'Não informado', PRETO],
-    ['Custo total (pago + a pagar)', money(custoTotal), VERMELHO],
+    [faltaEmp ? 'Custo previsto (inclui empreitadas)' : 'Custo total (pago + a pagar)', money(custoTotal), VERMELHO],
     ['Lucro previsto', contrato ? money(lucro) : '—', lucro < 0 ? VERMELHO : VERDE],
   ])
   y += 24
@@ -107,6 +109,19 @@ export async function gerarExtratoPDF(obra, linhas, descFiltros, todos = linhas)
     ['Saldo', money(entradas - saidas), PRETO],
     ['A receber / A pagar', `${money(aReceber)} / ${money(aPagar)}`, AMBAR, true],
   ])
+
+  // 3) Empreitada do funcionário filtrado (se tiver valor combinado)
+  const emp = resumoObra?.empreitada
+  if (emp) {
+    y += 24
+    titulo(y, `Empreitada combinada — ${emp.nome}`)
+    caixas(y + 2, [
+      ['Valor combinado', money(emp.combinado), PRETO],
+      ['Já pago', money(emp.pago), VERMELHO],
+      ['Lançado a pagar', money(emp.pendente), AMBAR],
+      ['Falta (ainda não lançado)', money(emp.saldo), AMBAR],
+    ])
+  }
   const y0 = y + 2
 
   // Tabela

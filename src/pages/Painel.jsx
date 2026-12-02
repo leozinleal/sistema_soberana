@@ -80,7 +80,7 @@ export default function Painel() {
             </thead>
             <tbody className="divide-y divide-zinc-100">
               {obras.map((o) => {
-                const lucro = Number(o.valor_contrato) - Number(o.saidas_pagas) - Number(o.a_pagar)
+                const lucro = Number(o.valor_contrato) - Number(o.saidas_pagas) - Number(o.a_pagar) - Number(o.empreitadas_a_pagar ?? 0)
                 return (
                   <tr key={o.id} className="hover:bg-zinc-50">
                     <td className="table-td">

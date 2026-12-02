@@ -5,6 +5,7 @@ import { date, money } from '../../lib/format'
 import { EmptyState, Field, StatCard } from '../../components/ui'
 import { useToast } from '../../components/Toast'
 import LancamentoLista from '../../components/LancamentoLista'
+import { resumoEmpreitadas } from '../../lib/empreitada'
 
 const filtrosVazios = { de: '', ate: '', tipo: '', categoria: '', status: '', funcionario: '', fornecedor: '', busca: '' }
 
@@ -45,7 +46,11 @@ export default function ExtratoTab({ obra, lancamentos, equipe }) {
 
   // Resumo da obra inteira (não depende dos filtros)
   const contrato = Number(obra.valor_contrato) || 0
-  const custoTotal = lancamentos.filter((l) => l.tipo === 'saida').reduce((s, l) => s + Number(l.valor), 0)
+  const empreitadas = resumoEmpreitadas(equipe, lancamentos)
+  const faltaEmpreitadas = empreitadas.saldoTotal
+  // empreitada do funcionário filtrado, se ele tiver valor combinado
+  const empFiltro = f.funcionario ? empreitadas.porFuncionario[f.funcionario] : null
+  const custoTotal = lancamentos.filter((l) => l.tipo === 'saida').reduce((s, l) => s + Number(l.valor), 0) + faltaEmpreitadas
   const lucroPrevisto = contrato - custoTotal
 
   const descFiltros = () => {
@@ -64,7 +69,7 @@ export default function ExtratoTab({ obra, lancamentos, equipe }) {
     setGerando(true)
     try {
       const { gerarExtratoPDF } = await import('../../lib/pdf') // carrega só quando precisa
-      await gerarExtratoPDF(obra, linhas, descFiltros(), lancamentos)
+      await gerarExtratoPDF(obra, linhas, descFiltros(), { contrato, custoTotal, faltaEmpreitadas, empreitada: empFiltro })
     } catch (err) {
       toast('Erro ao gerar PDF: ' + err.message, 'erro')
     } finally {
@@ -129,7 +134,7 @@ export default function ExtratoTab({ obra, lancamentos, equipe }) {
       <p className="mb-2 text-xs font-bold uppercase tracking-wide text-zinc-500">Resumo da obra (todos os lançamentos)</p>
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-3">
         <StatCard label="Valor original do contrato" value={contrato ? money(contrato) : 'Não informado'} />
-        <StatCard label="Custo total" value={money(custoTotal)} hint="Pago + a pagar" tone="red" />
+        <StatCard label="Custo total previsto" value={money(custoTotal)} hint={faltaEmpreitadas ? `Pago + a pagar + ${money(faltaEmpreitadas)} que falta das empreitadas` : 'Pago + a pagar'} tone="red" />
         <StatCard
           label="Lucro previsto"
           value={contrato ? money(lucroPrevisto) : '—'}
@@ -137,6 +142,18 @@ export default function ExtratoTab({ obra, lancamentos, equipe }) {
           tone={lucroPrevisto < 0 ? 'red' : 'green'}
         />
       </div>
+
+      {empFiltro && (
+        <>
+          <p className="mb-2 text-xs font-bold uppercase tracking-wide text-zinc-500">Empreitada combinada — {empFiltro.nome}</p>
+          <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <StatCard label="Valor combinado" value={money(empFiltro.combinado)} />
+            <StatCard label="Já pago" value={money(empFiltro.pago)} tone="red" />
+            <StatCard label="Lançado a pagar" value={money(empFiltro.pendente)} tone="amber" />
+            <StatCard label="Falta" value={money(empFiltro.saldo)} hint="Ainda não lançado" tone="amber" />
+          </div>
+        </>
+      )}
 
       <p className="mb-2 text-xs font-bold uppercase tracking-wide text-zinc-500">Lançamentos filtrados</p>
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
